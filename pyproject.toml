@@ -1,0 +1,89 @@
+[build-system]
+requires = ["setuptools>=77.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "model-loader"
+version = "0.1.0"
+authors = [
+    { name = "Ryuto Yoshida" },
+]
+description = "Loads PyTorch model weights from state dict files and transformers checkpoints without running code from them."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.12"
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Operating System :: OS Independent",
+    "Typing :: Typed",
+]
+dependencies = [
+    "torch>=2.5",
+]
+
+[project.urls]
+Homepage = "https://github.com/ry-yoshida-dev/ModelLoader"
+"Bug Tracker" = "https://github.com/ry-yoshida-dev/ModelLoader/issues"
+
+[project.optional-dependencies]
+# Image processors run on torchvision.
+transformers = [
+    "hugging-face-account>=0.2.0",
+    "torchvision>=0.20",
+    "transformers>=5.9,<6",
+]
+dev = [
+    "model-loader[transformers]",
+    "pytest>=8.0",
+    "mypy>=1.13",
+    "basedpyright>=1.20",
+    "ruff>=0.8",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+model_loader = ["py.typed"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+
+[tool.mypy]
+strict = true
+mypy_path = "src"
+files = ["src", "tests"]
+untyped_calls_exclude = ["transformers"]
+
+[tool.pyright]
+include = ["src", "tests"]
+typeCheckingMode = "strict"
+reportUnknownMemberType = false
+reportMissingTypeStubs = false
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "D", "ANN", "ISC001", "ISC002", "PGH003"]
+ignore = ["D100", "D104", "D105", "D200", "D205"]
+
+[tool.ruff.lint.pydocstyle]
+convention = "numpy"
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["D100", "D101", "D102", "D103", "D104"]
+
+[tool.uv]
+exclude-newer = "7 days"
+exclude-newer-package = {hugging-face-account = false}
+
+[[tool.uv.index]]
+name = "ry-yoshida-dev"
+url = "https://ry-yoshida-dev.github.io/python-index/simple/"
+
+[tool.uv.sources]
+hugging-face-account = {index = "ry-yoshida-dev"}
