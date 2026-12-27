@@ -6,8 +6,8 @@ class LegacyUnpickler(pickle.Unpickler):
     """
     Unpickles checkpoints saved before PyTorch 1.6, admitting tensors in plain containers only.
 
-    ``torch.load`` refuses ``weights_only=True`` for that format, and without it runs whatever a pickle names. Given
-    this unpickler, it can only call the few functions below, which build tensors.
+    ``torch.load`` refuses ``weights_only=True`` for that format since PyTorch 2.16, and without it runs whatever a
+    pickle names. Given this unpickler, it can only call the few functions below, which build tensors.
     """
 
     ALLOWED_NAMES: ClassVar[frozenset[str]] = frozenset(

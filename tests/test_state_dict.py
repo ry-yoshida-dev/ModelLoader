@@ -57,3 +57,9 @@ def test_reads_the_format_before_pytorch_1_6_when_allowed(path: Path) -> None:
     torch.save({"weight": Path("/")}, path, _use_new_zipfile_serialization=False)
     with pytest.raises(pickle.UnpicklingError, match="only hold tensors"):
         loader.load(path)
+
+
+def test_missing_file_is_not_found(path: Path) -> None:
+    for is_legacy_format_allowed in (False, True):
+        with pytest.raises(FileNotFoundError):
+            StateDictLoader(is_legacy_format_allowed=is_legacy_format_allowed).load(path)
