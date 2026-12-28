@@ -1,5 +1,7 @@
-from collections.abc import Callable
+import json
+from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass
+from pathlib import Path
 from typing import cast
 
 import transformers.utils.hub
@@ -12,13 +14,16 @@ from transformers import (
     PreTrainedModel,
     PreTrainedTokenizerBase,
 )
-from transformers.utils import IMAGE_PROCESSOR_NAME
+from transformers.utils import IMAGE_PROCESSOR_NAME, PROCESSOR_NAME
 
 
 @dataclass(frozen=True)
 class TransformersLoader:
     """
     Loads the parts of one checkpoint in the folder layout of Hugging Face ``transformers``.
+
+    Only classes of ``transformers`` itself are used: Python files a checkpoint brings along are never run, nor is the
+    user asked whether to.
 
     Attributes
     ----------
@@ -27,10 +32,13 @@ class TransformersLoader:
         ``HubSettings.pretrained_keywords`` gives them.
     is_pickle_allowed : bool
         Whether weights without a safetensors file are read from their pickle, unpickling tensors only.
+    is_incomplete_allowed : bool
+        Whether a model is returned although the checkpoint lacks some of its weights, which then hold random numbers.
     """
 
     keywords: PretrainedKeywords
     is_pickle_allowed: bool = False
+    is_incomplete_allowed: bool = False
 
     @property
     def location(self) -> str:
@@ -52,18 +60,38 @@ class TransformersLoader:
         Returns
         -------
         bool
-            False when ``preprocessor_config.json`` is missing, as in some CLIP conversions.
+            False when neither ``preprocessor_config.json`` nor ``processor_config.json`` has an image processor, as in
+            some CLIP conversions.
+        """
+        if self._cached_file(IMAGE_PROCESSOR_NAME) is not None:
+            return True
+        processor: Path | None = self._cached_file(PROCESSOR_NAME)
+        return processor is not None and "image_processor" in json.loads(processor.read_text(encoding="utf-8"))
+
+    def _cached_file(self, name: str) -> Path | None:
+        """
+        Find a file of the checkpoint, downloading it if necessary.
+
+        Parameters
+        ----------
+        name : str
+            Name of the file.
+
+        Returns
+        -------
+        Path | None
+            Path of the file, or None if the checkpoint does not have it.
         """
         path: str | None = transformers.utils.hub.cached_file(
             self.location,
-            IMAGE_PROCESSOR_NAME,
+            name,
             revision=self.keywords["revision"],
             token=self.keywords["token"],
             cache_dir=self.keywords["cache_dir"],
             local_files_only=self.keywords["local_files_only"],
             _raise_exceptions_for_missing_entries=False,
         )
-        return path is not None
+        return None if path is None else Path(path)
 
     def load_configuration(self) -> dict[str, object]:
         """
@@ -123,14 +151,27 @@ class TransformersLoader:
         ------
         OSError
             If the checkpoint has no weights, or only pickled ones and ``is_pickle_allowed`` is False.
+        ValueError
+            If the checkpoint lacks weights of the model and ``is_incomplete_allowed`` is False.
         """
-        from_pretrained: Callable[..., ModelT] = cast(Callable[..., ModelT], model_class.from_pretrained)
+        from_pretrained: Callable[..., tuple[ModelT, Mapping[str, Collection[str]]]] = cast(
+            Callable[..., tuple[ModelT, Mapping[str, Collection[str]]]], model_class.from_pretrained
+        )
         # None prefers safetensors and else reads the pickle, which transformers opens with weights_only=True.
-        return from_pretrained(use_safetensors=None if self.is_pickle_allowed else True, **options, **self.keywords)
+        model, loading_info = from_pretrained(
+            use_safetensors=None if self.is_pickle_allowed else True,
+            output_loading_info=True,
+            **options,
+            **self.keywords,
+        )
+        missing: list[str] = sorted(loading_info["missing_keys"])
+        if missing and not self.is_incomplete_allowed:
+            raise ValueError(f"{self.location} lacks {len(missing)} weights of {model_class.__name__}: {missing[:5]}")
+        return model
 
     def load_image_processor(self) -> BaseImageProcessor:
         """
-        Load the image processor of ``preprocessor_config.json``.
+        Load the image processor of ``preprocessor_config.json`` or ``processor_config.json``.
 
         Returns
         -------
@@ -141,8 +182,10 @@ class TransformersLoader:
         ------
         OSError
             If the checkpoint has no image processor.
+        ValueError
+            If its image processor is Python code of the checkpoint.
         """
-        return cast(BaseImageProcessor, AutoImageProcessor.from_pretrained(**self.keywords))
+        return cast(BaseImageProcessor, AutoImageProcessor.from_pretrained(trust_remote_code=False, **self.keywords))
 
     def load_tokenizer(self) -> PreTrainedTokenizerBase:
         """
@@ -157,5 +200,7 @@ class TransformersLoader:
         ------
         OSError
             If the checkpoint has no tokenizer.
+        ValueError
+            If its tokenizer is Python code of the checkpoint.
         """
-        return cast(PreTrainedTokenizerBase, AutoTokenizer.from_pretrained(**self.keywords))
+        return cast(PreTrainedTokenizerBase, AutoTokenizer.from_pretrained(trust_remote_code=False, **self.keywords))

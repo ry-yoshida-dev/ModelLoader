@@ -13,6 +13,7 @@ class LegacyUnpickler(pickle.Unpickler):
     ALLOWED_NAMES: ClassVar[frozenset[str]] = frozenset(
         {
             "collections.OrderedDict",
+            "torch._utils._rebuild_parameter",
             "torch._utils._rebuild_tensor_v2",
             "torch.FloatStorage",
             "torch.LongStorage",

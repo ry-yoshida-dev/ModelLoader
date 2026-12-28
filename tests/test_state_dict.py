@@ -63,3 +63,25 @@ def test_missing_file_is_not_found(path: Path) -> None:
     for is_legacy_format_allowed in (False, True):
         with pytest.raises(FileNotFoundError):
             StateDictLoader(is_legacy_format_allowed=is_legacy_format_allowed).load(path)
+
+
+def test_two_names_that_become_one_are_refused(path: Path) -> None:
+    torch.save({"module.weight": torch.ones(1), "weight": torch.zeros(1)}, path)
+    with pytest.raises(ValueError, match="both with and without"):
+        StateDictLoader().load(path)
+    assert len(StateDictLoader(removed_prefix="").load(path)) == 2
+
+
+def test_reads_parameters_of_the_format_before_pytorch_1_6(path: Path) -> None:
+    torch.save({"weight": torch.nn.Parameter(torch.ones(2))}, path, _use_new_zipfile_serialization=False)
+    loaded: dict[str, torch.Tensor] = StateDictLoader(is_legacy_format_allowed=True).load(path)
+    assert loaded["weight"].tolist() == [1.0, 1.0]
+
+
+def test_an_archive_behind_a_pickle_does_not_hide_its_format(path: Path, tmp_path: Path) -> None:
+    archive: Path = tmp_path / "archive.pth"
+    torch.save({"weight": torch.zeros(1)}, archive)
+    torch.save({"weight": torch.ones(1)}, path, _use_new_zipfile_serialization=False)
+    path.write_bytes(path.read_bytes() + archive.read_bytes())
+    with pytest.raises(pickle.UnpicklingError, match="not in the zip format"):
+        StateDictLoader().load(path)

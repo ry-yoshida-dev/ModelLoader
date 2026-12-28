@@ -7,6 +7,23 @@ the API.
 
 ## [Unreleased]
 
+### Changed
+
+- **Breaking:** `TransformersLoader.load_model` refuses a checkpoint that lacks weights of the model, whose place
+  `transformers` fills with random numbers after a mere warning. `is_incomplete_allowed` keeps the former behavior.
+- **Breaking:** `StateDictLoader.load` refuses a file with a parameter both with and without `removed_prefix`, of which
+  one replaced the other.
+
+### Fixed
+
+- `TransformersLoader` never runs Python code of a checkpoint. It asked on the terminal whether to run the code of an
+  image processor or tokenizer, and ran it when told so.
+- `TransformersLoader.is_image_processor_included` finds image processors saved in `processor_config.json`, as
+  `transformers` 5 saves them.
+- `StateDictLoader` reads files in the format before PyTorch 1.6 that hold `torch.nn.Parameter` objects.
+- `StateDictLoader` tells the format of a file by its first bytes, as `torch.load` does, so an archive appended to a
+  pickle no longer hides that the file is in the format before PyTorch 1.6.
+
 ## [0.1.1] - 2026-12-28
 
 ### Fixed
