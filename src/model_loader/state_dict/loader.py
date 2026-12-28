@@ -1,3 +1,4 @@
+import pickle
 import zipfile
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -16,7 +17,8 @@ class StateDictLoader:
     Reads the parameters of a network from a file written by ``torch.save``, admitting tensors in plain containers only.
 
     Files are unpickled with ``weights_only=True``. ``torch.load`` refuses that option for the format of PyTorch before
-    1.6; those files go through ``LegacyUnpickler``, which admits no more, and only with ``is_legacy_format_allowed``.
+    1.6 since PyTorch 2.16; those files go through ``LegacyUnpickler``, which admits no more, and only with
+    ``is_legacy_format_allowed``. Otherwise they are refused, whichever PyTorch is installed.
 
     Attributes
     ----------
@@ -77,8 +79,12 @@ class StateDictLoader:
         return parameters
 
     def _read(self, path: Path) -> object:
+        if not path.is_file():
+            raise FileNotFoundError(f"there is no file {path}.")
         content: object
-        if self.is_legacy_format_allowed and not zipfile.is_zipfile(path):
+        if zipfile.is_zipfile(path):
+            content = torch.load(path, map_location="cpu", weights_only=True)
+        elif self.is_legacy_format_allowed:
             content = torch.load(
                 path,
                 map_location="cpu",
@@ -88,7 +94,10 @@ class StateDictLoader:
                 ),
             )
         else:
-            content = torch.load(path, map_location="cpu", weights_only=True)
+            raise pickle.UnpicklingError(
+                f"{path} is not in the zip format of PyTorch 1.6 and later. If you trust the file, load it with "
+                + "torch.load and save it again with torch.save."
+            )
         return content
 
     @staticmethod
