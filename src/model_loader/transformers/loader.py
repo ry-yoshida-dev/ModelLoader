@@ -1,9 +1,11 @@
 import json
-from collections.abc import Callable, Collection, Mapping
+import re
+from collections.abc import Callable, Collection, Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
-from typing import cast
+from typing import ClassVar, cast
 
+import torch
 import transformers.utils.hub
 from hugging_face_account import PretrainedKeywords
 from transformers import (
@@ -33,12 +35,19 @@ class TransformersLoader:
     is_pickle_allowed : bool
         Whether weights without a safetensors file are read from their pickle, unpickling tensors only.
     is_incomplete_allowed : bool
-        Whether a model is returned although the checkpoint lacks some of its weights, which then hold random numbers.
+        Whether a model is returned although the checkpoint lacks weights it computes with, which then hold random
+        numbers.
     """
 
     keywords: PretrainedKeywords
     is_pickle_allowed: bool = False
     is_incomplete_allowed: bool = False
+    UNUSED_WEIGHTS: ClassVar[dict[str, re.Pattern[str]]] = {
+        # The first fusion layer has no earlier features to merge. Intel/dpt-large leaves these weights out.
+        "dpt": re.compile(r"^neck\.fusion_stage\.layers\.0\.residual_layer1\."),
+    }
+    """Weights by ``model_type`` a checkpoint may lack, since ``transformers`` never computes with them but does not
+    declare so."""
 
     @property
     def location(self) -> str:
@@ -152,7 +161,7 @@ class TransformersLoader:
         OSError
             If the checkpoint has no weights, or only pickled ones and ``is_pickle_allowed`` is False.
         ValueError
-            If the checkpoint lacks weights of the model and ``is_incomplete_allowed`` is False.
+            If the checkpoint lacks weights the model computes with and ``is_incomplete_allowed`` is False.
         """
         from_pretrained: Callable[..., tuple[ModelT, Mapping[str, Collection[str]]]] = cast(
             Callable[..., tuple[ModelT, Mapping[str, Collection[str]]]], model_class.from_pretrained
@@ -164,10 +173,30 @@ class TransformersLoader:
             **options,
             **self.keywords,
         )
-        missing: list[str] = sorted(loading_info["missing_keys"])
+        missing: list[str] = self._required(model, loading_info["missing_keys"])
         if missing and not self.is_incomplete_allowed:
             raise ValueError(f"{self.location} lacks {len(missing)} weights of {model_class.__name__}: {missing[:5]}")
         return model
+
+    @classmethod
+    def _required(cls, model: PreTrainedModel, names: Collection[str]) -> list[str]:
+        # Models declare the weights they can do without, but transformers gathers them from direct children only and so
+        # misses the Swin backbone of Mask2Former, which a plain module holds.
+        modules: Iterable[tuple[str, torch.nn.Module]] = cast(
+            Iterable[tuple[str, torch.nn.Module]], model.named_modules()
+        )
+        unused: list[tuple[str, re.Pattern[str]]] = [
+            (f"{prefix}." if prefix else "", re.compile(pattern))
+            for prefix, module in modules
+            for pattern in getattr(module, "_keys_to_ignore_on_load_missing", None) or ()
+        ]
+        if model.config.model_type in cls.UNUSED_WEIGHTS:
+            unused.append(("", cls.UNUSED_WEIGHTS[model.config.model_type]))
+        return sorted(
+            name
+            for name in names
+            if not any(name.startswith(prefix) and pattern.search(name[len(prefix) :]) for prefix, pattern in unused)
+        )
 
     def load_image_processor(self) -> BaseImageProcessor:
         """
