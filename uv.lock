@@ -7,7 +7,7 @@ resolution-markers = [
 ]
 
 [options]
-exclude-newer = "2026-12-21T20:39:03.10666Z"
+exclude-newer = "2026-12-21T20:51:41.485832Z"
 exclude-newer-span = "P7D"
 
 [options.exclude-newer-package]
@@ -659,7 +659,7 @@ wheels = [
 
 [[package]]
 name = "model-loader"
-version = "0.1.1"
+version = "0.2.0"
 source = { editable = "." }
 dependencies = [
     { name = "torch" },
