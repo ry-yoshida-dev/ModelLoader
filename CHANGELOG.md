@@ -7,6 +7,8 @@ the API.
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-28
+
 ### Fixed
 
 - `StateDictLoader` refuses the format before PyTorch 1.6 with every PyTorch version unless `is_legacy_format_allowed`,
