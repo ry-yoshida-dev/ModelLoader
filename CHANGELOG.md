@@ -7,10 +7,14 @@ the API.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-29
+
 ### Changed
 
-- **Breaking:** `TransformersLoader.load_model` refuses a checkpoint that lacks weights of the model, whose place
-  `transformers` fills with random numbers after a mere warning. `is_incomplete_allowed` keeps the former behavior.
+- **Breaking:** `TransformersLoader.load_model` refuses a checkpoint that lacks weights the model computes with,
+  whose place `transformers` fills with random numbers after a mere warning. `is_incomplete_allowed` keeps the former
+  behavior. Weights that never enter the computation may be missing, as in `facebook/mask2former-swin-*` and
+  `Intel/dpt-large`.
 - **Breaking:** `StateDictLoader.load` refuses a file with a parameter both with and without `removed_prefix`, of which
   one replaced the other.
 
