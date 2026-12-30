@@ -7,6 +7,8 @@ the API.
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-30
+
 ### Fixed
 
 - `StateDictLoader` reads files in the format before PyTorch 1.6 that hold NumPy arrays beside the parameters, such as
