@@ -2,7 +2,7 @@
 
 ## Overview
 
-Pickled `.pth` files of parameters by name, opened admitting tensors only.
+Pickled `.pth` files of parameters by name, opened admitting tensors only, and NumPy arrays beside them in the format before PyTorch 1.6.
 
 ## Components
 
