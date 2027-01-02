@@ -16,8 +16,9 @@ class StateDictLoader:
     Reads the parameters of a network from a file written by ``torch.save``, admitting tensors in plain containers only.
 
     Files are unpickled with ``weights_only=True``. ``torch.load`` refuses that option for the format of PyTorch before
-    1.6 since PyTorch 2.16; those files go through ``LegacyUnpickler``, which admits no more, and only with
-    ``is_legacy_format_allowed``. Otherwise they are refused, whichever PyTorch is installed.
+    1.6 since PyTorch 2.16; those files go through ``LegacyUnpickler``, which admits NumPy arrays beside
+    them but no more, and only with ``is_legacy_format_allowed``. Otherwise they are refused, whichever PyTorch is
+    installed.
 
     Attributes
     ----------

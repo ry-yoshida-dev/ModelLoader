@@ -1,6 +1,7 @@
 import pickle
 from pathlib import Path
 
+import numpy as np
 import pytest
 import torch
 
@@ -55,7 +56,7 @@ def test_reads_the_format_before_pytorch_1_6_when_allowed(path: Path) -> None:
     loader: StateDictLoader = StateDictLoader(is_legacy_format_allowed=True)
     torch.testing.assert_close(loader.load(path), state)
     torch.save({"weight": Path("/")}, path, _use_new_zipfile_serialization=False)
-    with pytest.raises(pickle.UnpicklingError, match="only hold tensors"):
+    with pytest.raises(pickle.UnpicklingError, match="only hold tensors and arrays"):
         loader.load(path)
 
 
@@ -85,3 +86,20 @@ def test_an_archive_behind_a_pickle_does_not_hide_its_format(path: Path, tmp_pat
     path.write_bytes(path.read_bytes() + archive.read_bytes())
     with pytest.raises(pickle.UnpicklingError, match="not in the zip format"):
         StateDictLoader().load(path)
+
+
+def test_reads_parameters_beside_arrays_of_the_format_before_pytorch_1_6(path: Path) -> None:
+    content: dict[str, object] = {
+        "state_dict": {"weight": torch.ones(2)},
+        "meta": {"colors": np.array([[0, 128, 255]], dtype=np.uint8), "scales": np.array([0.5])},
+    }
+    torch.save(content, path, _use_new_zipfile_serialization=False)
+    loaded: dict[str, torch.Tensor] = StateDictLoader(is_legacy_format_allowed=True).load(path)
+    assert loaded["weight"].tolist() == [1.0, 1.0]
+
+
+def test_arrays_of_the_format_before_pytorch_1_6_hold_data_only(path: Path) -> None:
+    content: dict[str, object] = {"weight": torch.ones(1), "meta": np.array([Path("/")], dtype=object)}
+    torch.save(content, path, _use_new_zipfile_serialization=False)
+    with pytest.raises(pickle.UnpicklingError, match="pathlib"):
+        StateDictLoader(is_legacy_format_allowed=True).load(path)
